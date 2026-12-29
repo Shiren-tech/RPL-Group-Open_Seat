@@ -5,7 +5,8 @@
 let userData = {
     xp: 0,
     applied: [],
-    completed: []
+    completed: [],
+    authenticated: false
 };
 
 let selectedQuest = null;
@@ -21,7 +22,7 @@ function getCsrfToken() {
 
 
 /* ==========================
-   SEND REQUEST TO LARAVEL
+   SEND REQUEST TO LARAVEL API
 ========================== */
 
 async function sendQuestRequest(url, questId) {
@@ -44,6 +45,11 @@ async function sendQuestRequest(url, questId) {
         })
     });
 
+    if (response.status === 401) {
+        window.location.href = "/login";
+        return null;
+    }
+
     const data = await response.json();
 
     if (!response.ok) {
@@ -55,29 +61,39 @@ async function sendQuestRequest(url, questId) {
 
 
 /* ==========================
-   LOAD PROGRESS FROM DATABASE
+   LOAD PROGRESS FROM API
 ========================== */
 
 async function loadUserProgress() {
-    const response = await fetch("/quests/progress", {
-        credentials: "same-origin",
-        headers: {
-            "Accept": "application/json"
+    try {
+        const response = await fetch("/api/quests/progress", {
+            credentials: "same-origin",
+            headers: {
+                "Accept": "application/json"
+            }
+        });
+
+        if (response.status === 401) {
+            userData.authenticated = false;
+            updateProgress();
+            return;
         }
-    });
 
-    if (!response.ok) {
-        throw new Error("Gagal mengambil progress akun.");
+        if (!response.ok) {
+            throw new Error("Gagal mengambil progress akun.");
+        }
+
+        const data = await response.json();
+
+        userData.authenticated = true;
+        userData.xp = Number(data.xp) || 0;
+        userData.applied = (data.applied || []).map(Number);
+        userData.completed = (data.completed || []).map(Number);
+
+        updateProgress();
+    } catch (error) {
+        console.error("Progress loading error:", error);
     }
-
-    const data = await response.json();
-
-    userData.xp = Number(data.xp) || 0;
-    userData.applied = data.applied.map(Number);
-    userData.completed = data.completed.map(Number);
-
-    updateProgress();
-    displayQuests(quests);
 }
 
 
@@ -89,9 +105,14 @@ async function applyQuest(id) {
     if (userData.applied.includes(id)) return;
 
     try {
-        await sendQuestRequest("/quests/apply", id);
+        const result = await sendQuestRequest("/api/quests/apply", id);
+        if (!result) return;
 
-        await loadUserProgress();
+        await Promise.all([
+            loadQuestsFromApi(),
+            loadUserProgress()
+        ]);
+        filterQuests();
 
         if (selectedQuest && selectedQuest.id === id) {
             openQuest(id);
@@ -300,11 +321,17 @@ if (completeButton) {
 
         try {
             const data = await sendQuestRequest(
-                "/quests/complete",
+                "/api/quests/complete",
                 id
             );
 
-            await loadUserProgress();
+            if (!data) return;
+
+            await Promise.all([
+                loadQuestsFromApi(),
+                loadUserProgress()
+            ]);
+            filterQuests();
 
             openQuest(id);
 
@@ -333,7 +360,10 @@ const searchInput = document.getElementById("searchInput");
 const categoryFilter = document.getElementById("categoryFilter");
 
 function filterQuests() {
-    if (!searchInput || !categoryFilter) return;
+    if (!searchInput || !categoryFilter) {
+        displayQuests(quests);
+        return;
+    }
 
     const keyword = searchInput.value.toLowerCase();
     const category = categoryFilter.value;
@@ -458,9 +488,13 @@ if (heroImage && dots.length > 0) {
 
 async function initializeWebsite() {
     try {
-        await loadUserProgress();
+        await Promise.all([
+            loadQuestsFromApi(),
+            loadUserProgress()
+        ]);
+        displayQuests(quests);
     } catch (error) {
-        console.error("Progress loading error:", error);
+        console.error("Initialization error:", error);
     }
 }
 

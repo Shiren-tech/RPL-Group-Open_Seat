@@ -201,10 +201,10 @@
         </div>
 
         <nav>
-            <a href="{{ url('/') }}">Explore</a>
-            <a href="{{ url('/#quests') }}">Quests</a>
-            <a href="{{ url('/#progress') }}">My Progress</a>
-            <a href="{{ url('/#community') }}">Community</a>
+            <a href="{{ route('home') }}">Explore</a>
+            <a href="{{ route('activities.index') }}">Activities</a>
+            <a href="{{ route('activities.create') }}">Create Activity</a>
+            <a href="{{ route('profile') }}" class="active">Profile</a>
         </nav>
 
         <div class="user-info">
@@ -402,77 +402,55 @@
                     <h2>My Activities</h2>
                 </div>
 
-                <a href="{{ url('/') }}#quests">Explore More →</a>
+                <a href="{{ route('activities.index') }}">Explore More →</a>
 
             </div>
 
 
             <div class="profile-activity-grid">
 
-                <div class="profile-activity-card">
-
-                    <div class="activity-image activity-hiking">
-                        <span>🥾</span>
-                    </div>
-
-                    <div class="activity-content">
-                        <span class="activity-category">HIKING</span>
-                        <h3>Mountain Hiking Adventure</h3>
-                        <p>📍 Mount Bromo</p>
-
-                        <div class="activity-bottom">
-                            <span class="activity-status status-completed">
-                                Completed
-                            </span>
-                            <span>+100 XP</span>
+                @forelse ($activities as $activity)
+                    @php
+                        $categoryLower = strtolower($activity->category);
+                        $themeClass = match (true) {
+                            str_contains($categoryLower, 'camp') => 'activity-camping',
+                            str_contains($categoryLower, 'travel') => 'activity-travel',
+                            default => 'activity-hiking',
+                        };
+                        $emoji = match (true) {
+                            str_contains($categoryLower, 'camp') => '🏕️',
+                            str_contains($categoryLower, 'travel') => '⛰️',
+                            str_contains($categoryLower, 'picnic') => '🧺',
+                            str_contains($categoryLower, 'photo') => '📷',
+                            str_contains($categoryLower, 'sport') => '⚽',
+                            default => '🥾',
+                        };
+                        $status = $activity->pivot->status ?? 'joined';
+                    @endphp
+                    <a href="{{ route('activities.show', $activity->activity_id) }}" class="profile-activity-card" style="display:block;">
+                        <div class="activity-image {{ $themeClass }}">
+                            <span>{{ $emoji }}</span>
                         </div>
-                    </div>
 
-                </div>
+                        <div class="activity-content">
+                            <span class="activity-category">{{ strtoupper($activity->category) }}</span>
+                            <h3>{{ $activity->title }}</h3>
+                            <p>📍 {{ $activity->location }}</p>
 
-
-                <div class="profile-activity-card">
-
-                    <div class="activity-image activity-camping">
-                        <span>🏕️</span>
-                    </div>
-
-                    <div class="activity-content">
-                        <span class="activity-category">CAMPING</span>
-                        <h3>Forest Camping Weekend</h3>
-                        <p>📍 Puncak, Bogor</p>
-
-                        <div class="activity-bottom">
-                            <span class="activity-status status-joined">
-                                Joined
-                            </span>
-                            <span>+150 XP</span>
+                            <div class="activity-bottom">
+                                <span class="activity-status {{ $status === 'completed' ? 'status-completed' : 'status-joined' }}">
+                                    {{ ucfirst($status) }}
+                                </span>
+                                <span>{{ \Carbon\Carbon::parse($activity->date)->format('d M Y') }}</span>
+                            </div>
                         </div>
+                    </a>
+                @empty
+                    <div style="grid-column: 1 / -1; background: #fff; border: 1px solid #E2E9DC; border-radius: 16px; padding: 32px; text-align: center; color: #718071;">
+                        <p style="margin-bottom: 14px;">You haven't joined any community activities yet.</p>
+                        <a href="{{ route('activities.index') }}" class="primary-button">Browse Activities →</a>
                     </div>
-
-                </div>
-
-
-                <div class="profile-activity-card">
-
-                    <div class="activity-image activity-travel">
-                        <span>⛰️</span>
-                    </div>
-
-                    <div class="activity-content">
-                        <span class="activity-category">TRAVELLING</span>
-                        <h3>Explore Hidden Places</h3>
-                        <p>📍 Bandung</p>
-
-                        <div class="activity-bottom">
-                            <span class="activity-status status-joined">
-                                Joined
-                            </span>
-                            <span>+120 XP</span>
-                        </div>
-                    </div>
-
-                </div>
+                @endforelse
 
             </div>
 

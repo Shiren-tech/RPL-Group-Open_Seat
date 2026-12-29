@@ -30,7 +30,13 @@ class UserController extends Controller
     {
         $user = auth()->user();
 
-        $joinedActivities = $user->quests()->count();
+        $activities = $user->activities()
+            ->with('user')
+            ->withCount('participants')
+            ->latest('activity_participants.joined_at')
+            ->get();
+
+        $joinedActivities = $activities->count() + $user->quests()->count();
 
         $completedQuests = $user->quests()
             ->where('status', 'completed')
@@ -38,6 +44,7 @@ class UserController extends Controller
 
         return view('profile.index', compact(
             'user',
+            'activities',
             'joinedActivities',
             'completedQuests'
         ));
@@ -361,5 +368,130 @@ public function register(Request $request)
 
             'orb_level' => (int) $user->orb_level,
         ]);
-}
+    }
+
+    // ==========================
+    // API: QUEST CATALOG & USER PROFILE
+    // ==========================
+
+    public function apiQuests(Request $request)
+    {
+        $counts = UserQuest::query()
+            ->selectRaw('quest_id, COUNT(*) as total')
+            ->groupBy('quest_id')
+            ->pluck('total', 'quest_id');
+
+        $catalog = collect([
+            [
+                'id' => 1,
+                'title' => 'Mountain Hiking Adventure',
+                'category' => 'Hiking',
+                'image' => 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=900',
+                'description' => 'Explore beautiful mountain trails with new friends. Enjoy fresh air, amazing scenery, and an unforgettable hiking experience together.',
+                'location' => 'Mount Bromo',
+                'date' => '12 November 2026',
+                'capacity' => 8,
+                'reward' => 100,
+            ],
+            [
+                'id' => 2,
+                'title' => 'Forest Camping Weekend',
+                'category' => 'Camping',
+                'image' => 'https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?w=900',
+                'description' => 'Spend a weekend camping in nature. Enjoy campfires, conversations, and beautiful night skies with other adventurers.',
+                'location' => 'Puncak, Bogor',
+                'date' => '15 November 2026',
+                'capacity' => 10,
+                'reward' => 150,
+            ],
+            [
+                'id' => 3,
+                'title' => 'Explore Hidden Places',
+                'category' => 'Travelling',
+                'image' => 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=900',
+                'description' => 'Discover beautiful hidden destinations and explore new places with a group of travel enthusiasts.',
+                'location' => 'Bandung',
+                'date' => '18 November 2026',
+                'capacity' => 6,
+                'reward' => 120,
+            ],
+            [
+                'id' => 4,
+                'title' => 'Sunset Picnic Together',
+                'category' => 'Picnic',
+                'image' => 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=900',
+                'description' => 'Enjoy a relaxing sunset picnic, share food, play games, and make new friendships.',
+                'location' => 'Situ Patenggang',
+                'date' => '20 November 2026',
+                'capacity' => 8,
+                'reward' => 80,
+            ],
+            [
+                'id' => 5,
+                'title' => 'Green Valley Hiking',
+                'category' => 'Hiking',
+                'image' => 'https://images.unsplash.com/photo-1464278533981-50106e6176b1?w=900',
+                'description' => 'Walk through beautiful green valleys and enjoy an outdoor adventure with a friendly community.',
+                'location' => 'Sentul',
+                'date' => '22 November 2026',
+                'capacity' => 8,
+                'reward' => 100,
+            ],
+            [
+                'id' => 6,
+                'title' => 'Nature Camping Escape',
+                'category' => 'Camping',
+                'image' => 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=900',
+                'description' => 'Take a break from daily routines and enjoy peaceful camping surrounded by nature.',
+                'location' => 'Lembang',
+                'date' => '25 November 2026',
+                'capacity' => 10,
+                'reward' => 150,
+            ],
+        ])->map(function ($quest) use ($counts) {
+            $joined = (int) ($counts[$quest['id']] ?? 0);
+            $quest['participants'] = $joined . ' / ' . $quest['capacity'];
+
+            return $quest;
+        });
+
+        if ($request->filled('search')) {
+            $keyword = mb_strtolower($request->input('search'));
+            $catalog = $catalog->filter(fn ($q) =>
+                str_contains(mb_strtolower($q['title']), $keyword) ||
+                str_contains(mb_strtolower($q['location']), $keyword)
+            );
+        }
+
+        if ($request->filled('category') && $request->input('category') !== 'All') {
+            $category = $request->input('category');
+            $catalog = $catalog->filter(fn ($q) => $q['category'] === $category);
+        }
+
+        return response()->json([
+            'quests' => $catalog->values(),
+        ]);
+    }
+
+    public function apiProfile()
+    {
+        $user = auth()->user();
+        $userQuests = $user->quests()->get();
+
+        return response()->json([
+            'user' => [
+                'user_id' => $user->user_id,
+                'name' => $user->name,
+                'username' => $user->username,
+                'email' => $user->email,
+                'hobby' => $user->hobby,
+                'interests' => $user->interests ?? [],
+                'total_xp' => (int) $user->total_xp,
+                'orb_level' => (int) $user->orb_level,
+                'role' => $user->role,
+            ],
+            'joined_activities_count' => $user->activities()->count(),
+            'completed_quests_count' => $userQuests->where('status', 'completed')->count(),
+        ]);
+    }
 }

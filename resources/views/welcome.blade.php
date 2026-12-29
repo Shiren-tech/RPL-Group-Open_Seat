@@ -29,7 +29,8 @@
         </div>
 
         <nav>
-            <a href="#" class="active">Explore</a>
+            <a href="{{ route('home') }}" class="active">Explore</a>
+            <a href="{{ route('activities.index') }}">Activities</a>
             <a href="#quests">Quests</a>
             <a href="#progress">My Progress</a>
             <a href="#community">Community</a>
